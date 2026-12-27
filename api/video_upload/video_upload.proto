@@ -1,0 +1,8 @@
+syntax = "proto3";
+
+package go_load.v1;
+
+
+service VideoService{
+    rpc 
+}

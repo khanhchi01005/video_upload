@@ -1,0 +1,4 @@
+CREATE TABLE token_public (
+    id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    token_public_key TEXT NOT NULL
+);
