@@ -32,6 +32,7 @@ func main() {
 	http.HandleFunc("POST /accounts", accountHandler.CreateAccount)
 	http.HandleFunc("POST /sessions", accountHandler.CreateSession)
 	http.HandleFunc("GET /accounts/me", accountHandler.GetAccount)
+	http.HandleFunc("DELETE /sessions", accountHandler.DeleteSession)
 
 	log.Println("server chạy ở cổng 8080")
 	log.Println(http.ListenAndServe(":8080", nil))

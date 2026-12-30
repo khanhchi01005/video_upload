@@ -4,13 +4,14 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+
 	"github.com/doug-martin/goqu/v9"
+
 	"video_upload/internal/dataaccess/database"
 )
 
 var (
-	ErrInvalidCredentials        = errors.New("invalid account name or password")
-	errDeleteSessionNotSupported = errors.New("delete session is not supported: tokens are stateless")
+	ErrInvalidCredentials = errors.New("invalid account name or password")
 )
 
 type CreateAccountParams struct {
@@ -29,26 +30,27 @@ type CreateSessionParams struct {
 }
 
 type GetAccountParams struct {
-	Token string
+	SessionID string 
 }
+
 type GetAccountOutput struct {
 	AccountID   uint64
 	AccountName string
 }
 
 type UpdateAccountParams struct {
-	Token       string
+	SessionID   string 
 	AccountName string
 	Password    string
 }
 
 type CreateSessionOutput struct {
 	AccountID uint64
-	Token     string
+	SessionID string 
 }
 
 type DeleteSessionParams struct {
-	Token string
+	SessionID string 
 }
 
 type Account interface {
@@ -63,7 +65,7 @@ type account struct {
 	accountDataAccessor         database.AccountDataAccessor
 	accountPasswordDataAccessor database.AccountPasswordDataAccessor
 	hashLogic                   Hash
-	tokenLogic                  Token
+	sessionLogic                Session 
 	goquDatabase                *goqu.Database
 }
 
@@ -71,14 +73,14 @@ func NewAccount(
 	accountDataAccessor database.AccountDataAccessor,
 	accountPasswordDataAccessor database.AccountPasswordDataAccessor,
 	hashLogic Hash,
-	tokenLogic Token,
+	sessionLogic Session, 
 	goquDatabase *goqu.Database,
 ) Account {
 	return &account{
 		accountDataAccessor:         accountDataAccessor,
 		accountPasswordDataAccessor: accountPasswordDataAccessor,
 		hashLogic:                   hashLogic,
-		tokenLogic:                  tokenLogic,
+		sessionLogic:                sessionLogic, // ĐỔI
 		goquDatabase:                goquDatabase,
 	}
 }
@@ -95,7 +97,6 @@ func (a *account) CreateAccount(ctx context.Context, params CreateAccountParams)
 		}
 
 		hashedPassword, hashedErr := a.hashLogic.Hash(ctx, params.Password)
-
 		if hashedErr != nil {
 			return hashedErr
 		}
@@ -118,9 +119,9 @@ func (a *account) CreateAccount(ctx context.Context, params CreateAccountParams)
 	}, nil
 }
 
-// UpdateAccount changes only the fields that are not empty.
+
 func (a *account) UpdateAccount(ctx context.Context, params UpdateAccountParams) error {
-	accountID, _, err := a.tokenLogic.GetAccountIDAndExpireTime(ctx, params.Token)
+	accountID, err := a.sessionLogic.GetAccountID(ctx, params.SessionID)
 	if err != nil {
 		return err
 	}
@@ -142,10 +143,16 @@ func (a *account) UpdateAccount(ctx context.Context, params UpdateAccountParams)
 				return err
 			}
 
-			return a.accountPasswordDataAccessor.WithDatabase(td).UpdateAccountPassword(ctx, database.AccountPassword{
+			err = a.accountPasswordDataAccessor.WithDatabase(td).UpdateAccountPassword(ctx, database.AccountPassword{
 				OfAccountID: accountID,
 				Hash:        hashedPassword,
 			})
+			if err != nil {
+				return err
+			}
+
+			
+			return a.sessionLogic.WithDatabase(td).DeleteAllOfAccount(ctx, accountID)
 		}
 
 		return nil
@@ -153,7 +160,7 @@ func (a *account) UpdateAccount(ctx context.Context, params UpdateAccountParams)
 }
 
 func (a *account) GetAccount(ctx context.Context, params GetAccountParams) (GetAccountOutput, error) {
-	accountID, _, err := a.tokenLogic.GetAccountIDAndExpireTime(ctx, params.Token)
+	accountID, err := a.sessionLogic.GetAccountID(ctx, params.SessionID)
 	if err != nil {
 		return GetAccountOutput{}, err
 	}
@@ -191,19 +198,19 @@ func (a *account) CreateSession(ctx context.Context, params CreateSessionParams)
 		return CreateSessionOutput{}, ErrInvalidCredentials
 	}
 
-	token, _, err := a.tokenLogic.GetToken(ctx, existingAccount.ID)
+	
+	sessionID, err := a.sessionLogic.Create(ctx, existingAccount.ID)
 	if err != nil {
 		return CreateSessionOutput{}, err
 	}
 
 	return CreateSessionOutput{
 		AccountID: existingAccount.ID,
-		Token:     token,
+		SessionID: sessionID, 
 	}, nil
-
 }
 
-// DeleteSession cannot revoke a token yet: that needs a store of revoked tokens.
+
 func (a *account) DeleteSession(ctx context.Context, params DeleteSessionParams) error {
-	return errDeleteSessionNotSupported
+	return a.sessionLogic.Delete(ctx, params.SessionID) // ĐỔI
 }

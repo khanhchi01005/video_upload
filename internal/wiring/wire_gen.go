@@ -16,7 +16,7 @@ import (
 
 // Injectors from wire.go:
 
-func InitializeAccountHandler(dbConfig configs.Database, hashCost int, tokenExpiresIn time.Duration) (*handler.AccountHandler, func(), error) {
+func InitializeAccountHandler(dbConfig configs.Database, hashCost int, sessionExpiresIn time.Duration) (*handler.AccountHandler, func(), error) {
 	db, cleanup, err := database.InitializeDB(dbConfig)
 	if err != nil {
 		return nil, nil, err
@@ -25,13 +25,9 @@ func InitializeAccountHandler(dbConfig configs.Database, hashCost int, tokenExpi
 	accountDataAccessor := database.NewAccountDataAccessor(goquDatabase)
 	accountPasswordDataAccessor := database.NewAccountPasswordDataAccessor(goquDatabase)
 	hash := logic.NewHash(hashCost)
-	tokenPublicKeyDataAccessor := database.NewTokenPublicKeyDataAccessor(goquDatabase)
-	token, err := logic.NewToken(accountDataAccessor, tokenPublicKeyDataAccessor, tokenExpiresIn)
-	if err != nil {
-		cleanup()
-		return nil, nil, err
-	}
-	account := logic.NewAccount(accountDataAccessor, accountPasswordDataAccessor, hash, token, goquDatabase)
+	sessionDataAccessor := database.NewSessionDataAccessor(goquDatabase)
+	session := logic.NewSession(sessionDataAccessor, sessionExpiresIn)
+	account := logic.NewAccount(accountDataAccessor, accountPasswordDataAccessor, hash, session, goquDatabase)
 	accountHandler := handler.NewAccountHandler(account)
 	return accountHandler, func() {
 		cleanup()

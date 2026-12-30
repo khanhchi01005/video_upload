@@ -16,7 +16,7 @@ import (
 func InitializeAccountHandler(
 	dbConfig configs.Database,
 	hashCost int,
-	tokenExpiresIn time.Duration,
+	sessionExpiresIn time.Duration,
 ) (*handler.AccountHandler, func(), error) {
 	wire.Build(
 		database.WireSet,

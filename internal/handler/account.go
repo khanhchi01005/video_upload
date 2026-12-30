@@ -15,7 +15,9 @@ type AccountHandler struct {
 }
 
 func NewAccountHandler(accountLogic logic.Account) *AccountHandler {
-	return &AccountHandler{accountLogic: accountLogic}
+	return &AccountHandler{
+		accountLogic: accountLogic,
+	}
 }
 
 type accountRequest struct {
@@ -29,7 +31,7 @@ type accountResponse struct {
 }
 
 type sessionResponse struct {
-	Token string `json:"token"`
+	SessionID string `json:"session_id"`
 }
 
 func writeJSON(w http.ResponseWriter, status int, data any) {
@@ -39,7 +41,7 @@ func writeJSON(w http.ResponseWriter, status int, data any) {
 }
 
 func writeError(w http.ResponseWriter, err error) {
-	if errors.Is(err, logic.ErrInvalidCredentials) || errors.Is(err, logic.ErrInvalidToken) {
+	if errors.Is(err, logic.ErrInvalidCredentials) || errors.Is(err, logic.ErrInvalidSession) {
 		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "unauthorized"})
 		return
 	}
@@ -80,10 +82,14 @@ func (h *AccountHandler) CreateAccount(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-func (h *AccountHandler) GetAccount(w http.ResponseWriter, r *http.Request) {
-	token := strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")
+func sessionIDFromRequest(r *http.Request) string {
+	return strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")
+}
 
-	output, err := h.accountLogic.GetAccount(r.Context(), logic.GetAccountParams{Token: token})
+func (h *AccountHandler) GetAccount(w http.ResponseWriter, r *http.Request) {
+	output, err := h.accountLogic.GetAccount(r.Context(), logic.GetAccountParams{
+		SessionID: sessionIDFromRequest(r),
+	})
 	if err != nil {
 		writeError(w, err)
 		return
@@ -111,5 +117,17 @@ func (h *AccountHandler) CreateSession(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	writeJSON(w, http.StatusCreated, sessionResponse{Token: output.Token})
+		writeJSON(w, http.StatusCreated, sessionResponse{SessionID: output.SessionID})
+}
+
+func (h *AccountHandler) DeleteSession(w http.ResponseWriter, r *http.Request) {
+	err := h.accountLogic.DeleteSession(r.Context(), logic.DeleteSessionParams{
+		SessionID: sessionIDFromRequest(r),
+	})
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+
+	w.WriteHeader(http.StatusNoContent)
 }

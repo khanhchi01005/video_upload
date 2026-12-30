@@ -6,6 +6,6 @@ import(
 
 var WireSet = wire.NewSet(
 	NewHash, 
-	NewToken, 
+	NewSession, 
 	NewAccount,
 )
